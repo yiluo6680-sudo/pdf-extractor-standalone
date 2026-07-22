@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计量证书PDF提取工具</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Microsoft YaHei','Segoe UI',Arial,sans-serif;background:#f5f7fa;color:#333;min-height:100vh}
+
+.hdr{background:linear-gradient(135deg,#1e6b4f,#2d9966);color:#fff;padding:14px 22px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.hdr h1{font-size:18px;font-weight:600}.hdr p{font-size:12px;opacity:.85;margin-top:3px}
+
+.con{max-width:1100px;margin:0 auto;padding:16px}
+
+.notice{background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:#2e7d32}
+
+.drop{background:#fff;border:2px dashed #c0ddd0;border-radius:10px;padding:32px;text-align:center;cursor:pointer;transition:.2s;margin-bottom:12px}
+.drop:hover,.drop.over{border-color:#2d9966;background:#f0faf5}
+.drop h2{font-size:15px;margin-bottom:5px}.drop p{font-size:12px;color:#888}
+#fi{display:none}
+
+.fitem{background:#fff;border-radius:7px;padding:9px 12px;margin-bottom:6px;display:flex;align-items:center;gap:8px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.fname{flex:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fsz{font-size:11px;color:#888}
+.ftag{font-size:11px;padding:2px 7px;border-radius:10px;white-space:nowrap}
+.s-p{background:#f0f0f0;color:#666}.s-r{background:#fff3cd;color:#856404}
+.s-d{background:#d4edda;color:#155724}.s-e{background:#f8d7da;color:#721c24}
+.frm{cursor:pointer;color:#ccc;padding:0 4px}.frm:hover{color:#e74c3c}
+
+.btns{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.btn{padding:9px 18px;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:5px;transition:.2s}
+.bp{background:#2d9966;color:#fff}.bp:hover{background:#1e6b4f}.bp:disabled{background:#aaa;cursor:not-allowed}
+.bs{background:#e8f5e9;color:#2d9966;border:1px solid #c0ddd0}.bs:hover{background:#c0ddd0}.bs:disabled{opacity:.5;cursor:not-allowed}
+.bd{background:#fff0f0;color:#c0392b;border:1px solid #f5c6cb}.bd:hover{background:#fdd}
+
+.prog{background:#e0e0e0;border-radius:4px;height:5px;margin-bottom:10px;display:none}
+.pbar{background:#2d9966;height:100%;border-radius:4px;transition:width .3s}
+
+.card{background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.chard{padding:11px 14px;background:#f8f9fa;border-bottom:1px solid #eee;display:flex;align-items:center;justify-content:space-between}
+.chard h3{font-size:14px}
+.badge{font-size:11px;background:#2d9966;color:#fff;padding:2px 7px;border-radius:10px}
+.tscroll{overflow-x:auto;max-height:460px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:11.5px}
+th{background:#1e6b4f;color:#fff;padding:7px 8px;text-align:left;position:sticky;top:0;z-index:2;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid #f0f0f0;vertical-align:top}
+tr:hover td{background:#f5fdf8}
+td.r{text-align:right;font-family:monospace}
+.emp{text-align:center;padding:50px 20px;color:#aaa}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{width:13px;height:13px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#c62828;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:999;box-shadow:0 4px 12px rgba(0,0,0,.3);display:none;max-width:420px;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>📄 分项工程完工计量证书 · 批量PDF提取</h1>
+  <p>上传扫描PDF → 自动识别提取 → 导出Excel</p>
+</div>
+
+<div class="con">
+  <div class="notice">✅ 直接使用，无需 API Key · 上传PDF后点「开始提取」即可</div>
+
+  <div class="drop" id="dz" onclick="document.getElementById('fi').click()">
+    <div style="font-size:34px;margin-bottom:8px">📂</div>
+    <h2>点击或拖拽上传PDF文件（支持批量）</h2>
+    <p>分项工程完工计量证书扫描版 · 最大 15MB / 文件</p>
+    <input type="file" id="fi" accept=".pdf" multiple>
+  </div>
+
+  <div id="flist"></div>
+  <div class="prog" id="prog"><div class="pbar" id="pbar" style="width:0%"></div></div>
+
+  <div class="btns">
+    <button class="btn bp" id="bex" onclick="startEx()" disabled>🚀 开始提取</button>
+    <button class="btn bs" id="bdl" onclick="dlExcel()" disabled>📥 下载 Excel</button>
+    <button class="btn bd" onclick="clearAll()">🗑️ 清除</button>
+  </div>
+
+  <div class="card">
+    <div class="chard">
+      <h3>📋 提取结果</h3>
+      <span class="badge" id="rcnt">0 行</span>
+    </div>
+    <div class="tscroll">
+      <div class="emp" id="emp">上传PDF并点击「开始提取」后，数据将显示在这里</div>
+      <table id="tbl" style="display:none">
+        <thead><tr>
+          <th>#</th><th>分项工程编号</th><th>分项工程名称</th>
+          <th>清单编号</th><th>细目名称</th><th>序号</th>
+          <th>计量单元名称</th><th>单位</th><th>数量</th>
+          <th>计算单元编号</th><th>依据</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'https://ruling-oarfish-7699.youware.pro/api/public/extract';
+
+let files = [], rows = [], idc = 0;
+
+// ── File input ──────────────────────────────────────────────────────────────
+document.getElementById('fi').addEventListener('change', e => {
+  addFiles([...e.target.files]); e.target.value = '';
+});
+const dz = document.getElementById('dz');
+dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('over');
+  addFiles([...e.dataTransfer.files].filter(f => f.type === 'application/pdf'));
+});
+
+function addFiles(list) {
+  list.forEach(f => files.push({ f, id: ++idc, st: 'p' }));
+  renderFiles();
+  document.getElementById('bex').disabled = !files.length;
+}
+function removeFile(id) {
+  files = files.filter(x => x.id !== id);
+  renderFiles();
+  document.getElementById('bex').disabled = !files.length;
+}
+const SL = { p: '待处理', r: '⏳处理中', d: '✓完成', e: '✗失败' };
+function renderFiles() {
+  document.getElementById('flist').innerHTML = files.map(f => `
+    <div class="fitem">
+      <span>📄</span>
+      <span class="fname" title="${esc(f.f.name)}">${esc(f.f.name)}</span>
+      <span class="fsz">${(f.f.size / 1024).toFixed(0)} KB</span>
+      <span class="ftag s-${f.st}" id="st${f.id}">${SL[f.st]}</span>
+      <span class="frm" onclick="removeFile(${f.id})">✕</span>
+    </div>`).join('');
+}
+function setSt(id, s) {
+  const el = document.getElementById('st' + id);
+  if (el) { el.className = 'ftag s-' + s; el.textContent = SL[s]; }
+  const f = files.find(x => x.id === id);
+  if (f) f.st = s;
+}
+
+// ── Extract one file ────────────────────────────────────────────────────────
+async function extractOne(file) {
+  const fd = new FormData();
+  fd.append('pdf', file);
+  const res = await fetch(API, { method: 'POST', body: fd });
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    throw new Error(e.error || `HTTP ${res.status}`);
+  }
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error || 'Unknown error');
+  return j.data;
+}
+
+// ── Start extraction ────────────────────────────────────────────────────────
+async function startEx() {
+  const pending = files.filter(f => f.st !== 'd');
+  if (!pending.length) return;
+
+  const btn = document.getElementById('bex');
+  btn.disabled = true;
+  document.getElementById('bdl').disabled = true;
+  document.getElementById('prog').style.display = 'block';
+
+  let done = 0;
+  for (const item of pending) {
+    setSt(item.id, 'r');
+    btn.innerHTML = `<span class="spin"></span> (${done + 1}/${pending.length})`;
+    try {
+      if (item.f.size > 15 * 1024 * 1024) throw new Error('文件超过 15MB 限制');
+      const data = await extractOne(item.f);
+      setSt(item.id, 'd');
+      (data['表格行'] || []).forEach(r => rows.push({
+        fp:  data['分项工程编号'] || '',
+        fn:  data['分项工程名称'] || '',
+        qd:  r['清单编号']       || '',
+        xm:  r['细目名称']       || '',
+        sq:  r['计量单元序号']   || '',
+        un:  r['计量单元名称']   || '',
+        ut:  r['单位']           || '',
+        qty: r['数量']           || '',
+        cc:  r['计算单元编号']   || '',
+        yj:  r['依据']           || ''
+      }));
+    } catch (err) {
+      setSt(item.id, 'e');
+      toast(item.f.name + '：' + err.message);
+      console.error(err);
+    }
+    done++;
+    document.getElementById('pbar').style.width = (done / pending.length * 100) + '%';
+  }
+
+  renderRows();
+  btn.innerHTML = '🚀 开始提取';
+  btn.disabled  = files.filter(f => f.st !== 'd').length === 0;
+  document.getElementById('bdl').disabled = !rows.length;
+}
+
+// ── Render results ──────────────────────────────────────────────────────────
+function renderRows() {
+  document.getElementById('rcnt').textContent = rows.length + ' 行';
+  const tbl = document.getElementById('tbl');
+  const emp = document.getElementById('emp');
+  if (!rows.length) { tbl.style.display = 'none'; emp.style.display = 'block'; return; }
+  tbl.style.display = 'table'; emp.style.display = 'none';
+  document.getElementById('tbody').innerHTML = rows.map((r, i) => `
+    <tr>
+      <td class="r">${i + 1}</td>
+      <td>${esc(r.fp)}</td>
+      <td style="max-width:180px;word-break:break-all">${esc(r.fn)}</td>
+      <td>${esc(r.qd)}</td>
+      <td>${esc(r.xm)}</td>
+      <td class="r">${esc(r.sq)}</td>
+      <td style="max-width:180px;word-break:break-all">${esc(r.un)}</td>
+      <td>${esc(r.ut)}</td>
+      <td class="r">${esc(r.qty)}</td>
+      <td>${esc(r.cc)}</td>
+      <td style="max-width:160px;word-break:break-all">${esc(r.yj)}</td>
+    </tr>`).join('');
+}
+
+// ── Export Excel ────────────────────────────────────────────────────────────
+async function dlExcel() {
+  if (!rows.length) return;
+  const hdr = ['序号','分项工程编号','分项工程名称','开始汇总','清单编号','细目名称',
+               '计量单元序号','计量单元名称','单位','数量','计算单元编号','依据'];
+  const data = [hdr, ...rows.map((r, i) =>
+    [i + 1, r.fp, r.fn, '', r.qd, r.xm, r.sq, r.un, r.ut, r.qty, r.cc, r.yj])];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [{wch:6},{wch:22},{wch:40},{wch:10},{wch:14},{wch:22},
+                 {wch:10},{wch:45},{wch:6},{wch:10},{wch:28},{wch:45}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  const d  = new Date();
+  const ds = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  const buf  = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const zip  = new JSZip();
+  zip.file(`计量汇总_${ds}.xlsx`, buf);
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `计量汇总_${ds}.zip`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Clear ───────────────────────────────────────────────────────────────────
+function clearAll() {
+  files = []; rows = [];
+  document.getElementById('flist').innerHTML = '';
+  renderRows();
+  document.getElementById('bex').disabled = true;
+  document.getElementById('bdl').disabled = true;
+  document.getElementById('prog').style.display = 'none';
+  document.getElementById('pbar').style.width = '0%';
+}
+
+// ── Utils ───────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block'; t.style.opacity = '1';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.style.display = 'none', 300); }, 5000);
+}
+</script>
+</body>
+</html>
